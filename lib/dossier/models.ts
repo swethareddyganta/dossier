@@ -1,69 +1,55 @@
+import { providerName } from "@/lib/llm";
+import type { Depth } from "./schemas";
+
+export { addUsage, emptyUsage, estimateCostUsd, type Usage } from "@/lib/llm";
+
 /**
- * Model roles and cost accounting.
+ * Model roles. Defaults depend on the provider; each is overridable by environment.
  *
- * Planner and writer are the judgement-heavy roles and default to Opus; researchers
- * and auditors are narrow sub-agents on Sonnet. Each is overridable by environment.
+ * Groq: only the gpt-oss models have the built-in search tool. Researchers run on
+ * gpt-oss-20b so that their search-heavy requests use a different per-minute token
+ * bucket from the planner and writer on gpt-oss-120b (each model has its own
+ * bucket). Auditors read page text we fetched ourselves and only need strict JSON,
+ * so they use qwen3.8 and a third bucket. On the Developer plan, set
+ * DOSSIER_RESEARCHER_MODELS=openai/gpt-oss-120b,openai/gpt-oss-20b for depth.
  */
-export const PLANNER_MODEL = process.env.DOSSIER_PLANNER_MODEL ?? "claude-opus-5-5";
-export const RESEARCHER_MODEL = process.env.DOSSIER_RESEARCHER_MODEL ?? "claude-sonnet-5-5";
-export const AUDITOR_MODEL = process.env.DOSSIER_AUDITOR_MODEL ?? "claude-sonnet-5-5";
-export const WRITER_MODEL = process.env.DOSSIER_WRITER_MODEL ?? "claude-opus-5-5";
+const DEFAULTS = {
+  groq: {
+    planner: "openai/gpt-oss-120b",
+    researchers: ["openai/gpt-oss-20b"],
+    auditor: "qwen/qwen3.8-27b",
+    writer: "openai/gpt-oss-120b",
+  },
+  anthropic: {
+    planner: "claude-opus-5-5",
+    researchers: ["claude-sonnet-5-5"],
+    auditor: "claude-sonnet-5-5",
+    writer: "claude-opus-5-5",
+  },
+} as const;
 
-/** USD per million tokens; web search is billed per request on top. */
-const PRICES: Record<string, { input: number; output: number; cacheWrite: number; cacheRead: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20, cacheWrite: 5, cacheRead: 0.2 },
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
-  "claude-opus-5": { input: 5, output: 25, cacheWrite: 6.25, cacheRead: 0.5 },
-  "claude-sonnet-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.2 },
-};
-const WEB_SEARCH_USD_PER_REQUEST = 0.01;
+const d = DEFAULTS[providerName()];
+export const PLANNER_MODEL = process.env.DOSSIER_PLANNER_MODEL ?? d.planner;
+export const RESEARCHER_MODELS: string[] = (process.env.DOSSIER_RESEARCHER_MODELS ?? process.env.DOSSIER_RESEARCHER_MODEL ?? d.researchers.join(","))
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+export const AUDITOR_MODEL = process.env.DOSSIER_AUDITOR_MODEL ?? d.auditor;
+export const WRITER_MODEL = process.env.DOSSIER_WRITER_MODEL ?? d.writer;
 
-export type Usage = {
-  input_tokens: number;
-  output_tokens: number;
-  cache_creation_input_tokens: number;
-  cache_read_input_tokens: number;
-  web_search_requests: number;
-};
-
-export const emptyUsage = (): Usage => ({
-  input_tokens: 0,
-  output_tokens: 0,
-  cache_creation_input_tokens: 0,
-  cache_read_input_tokens: 0,
-  web_search_requests: 0,
-});
-
-type UsageLike = {
-  input_tokens?: number | null;
-  output_tokens?: number | null;
-  cache_creation_input_tokens?: number | null;
-  cache_read_input_tokens?: number | null;
-  server_tool_use?: { web_search_requests?: number | null } | null;
-  web_search_requests?: number | null;
-};
-
-export function addUsage(total: Usage, part: UsageLike | null | undefined): Usage {
-  if (!part) return total;
-  return {
-    input_tokens: total.input_tokens + (part.input_tokens ?? 0),
-    output_tokens: total.output_tokens + (part.output_tokens ?? 0),
-    cache_creation_input_tokens: total.cache_creation_input_tokens + (part.cache_creation_input_tokens ?? 0),
-    cache_read_input_tokens: total.cache_read_input_tokens + (part.cache_read_input_tokens ?? 0),
-    web_search_requests:
-      total.web_search_requests + (part.web_search_requests ?? part.server_tool_use?.web_search_requests ?? 0),
-  };
+export function researcherModel(index: number): string {
+  return RESEARCHER_MODELS[index % RESEARCHER_MODELS.length];
 }
 
-export function estimateCostUsd(model: string, usage: Usage): number {
-  const price = PRICES[model] ?? PRICES["claude-sonnet-5-5"];
-  return (
-    (usage.input_tokens * price.input +
-      usage.output_tokens * price.output +
-      usage.cache_creation_input_tokens * price.cacheWrite +
-      usage.cache_read_input_tokens * price.cacheRead) /
-      1_000_000 +
-    usage.web_search_requests * WEB_SEARCH_USD_PER_REQUEST
-  );
+/** Caps per depth. Groq's free tier is paced per minute, so the small depths are small on purpose. */
+export function runCaps(depth: Depth): { maxSources: number; maxClaims: number; pageChars: number } {
+  const groq = providerName() === "groq";
+  switch (depth) {
+    case "quick":
+      return { maxSources: groq ? 4 : 6, maxClaims: 12, pageChars: groq ? 6_000 : 12_000 };
+    case "standard":
+      return { maxSources: groq ? 8 : 10, maxClaims: 24, pageChars: groq ? 8_000 : 12_000 };
+    default:
+      return { maxSources: 14, maxClaims: 40, pageChars: 12_000 };
+  }
 }

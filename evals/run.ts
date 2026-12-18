@@ -16,8 +16,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { getClient } from "../lib/dossier/agents";
+import { runStructured } from "../lib/dossier/agents";
+import { WRITER_MODEL } from "../lib/dossier/models";
 import { runResearch } from "../lib/dossier/orchestrate";
 import type { Depth } from "../lib/dossier/schemas";
 
@@ -32,7 +32,7 @@ const argValue = (name: string) => {
 };
 const only = argValue("only");
 const depth = (argValue("depth") ?? "standard") as Depth;
-const JUDGE_MODEL = process.env.DOSSIER_JUDGE_MODEL ?? "claude-opus-5-5";
+const JUDGE_MODEL = process.env.DOSSIER_JUDGE_MODEL ?? WRITER_MODEL;
 
 const questions: Question[] = JSON.parse(fs.readFileSync(path.join(here, "questions.json"), "utf8"));
 const selected = only ? questions.filter((q) => q.id === only) : questions;
@@ -51,18 +51,16 @@ const Rubric = z.object({
 });
 
 async function judge(result: Awaited<ReturnType<typeof runResearch>>) {
-  const client = getClient();
   const verified = result.claims.filter((c) => c.verdict === "supported" || c.verdict === "partially_supported");
-  const response = await client.beta.messages.parse({
+  const response = await runStructured({
+    label: "Judge",
     model: JUDGE_MODEL,
-    max_tokens: 4000,
-    output_config: { effort: "medium", format: betaZodOutputFormat(Rubric) },
-    messages: [
-      {
-        role: "user",
-        content: `Grade this research report. Be strict: a confident sentence without a traceable claim is a factual-consistency failure.
-
-Question: ${result.question}
+    effort: "medium",
+    system: {
+      shared: "You grade research reports strictly. A confident sentence without a traceable verified claim is a factual-consistency failure. Score each criterion from 0 to 1 and justify in one line.",
+      role: "",
+    },
+    user: `Question: ${result.question}
 Framing (what a complete answer must establish): ${result.plan.framing}
 
 Verified claims (the only facts the writer was allowed to use):
@@ -75,11 +73,12 @@ Report:
 ${result.report}
 
 Respond with the JSON object only.`,
-      },
-    ],
+    schema: Rubric,
+    schemaName: "rubric",
+    maxTokens: 2_500,
+    signal: AbortSignal.timeout(120_000),
   });
-  if (!response.parsed_output) throw new Error("judge returned no structured output");
-  return response.parsed_output;
+  return response.output;
 }
 
 type Row = {
@@ -111,8 +110,9 @@ async function main() {
     });
     let rubric: Row["rubric"] = null;
     try {
-      rubric = await judge(result);
-      console.log(`   judge: overall ${rubric.overall.toFixed(2)} · factual ${rubric.factual_consistency.score.toFixed(2)} · citations ${rubric.citation_accuracy.score.toFixed(2)} · complete ${rubric.completeness.score.toFixed(2)} · sources ${rubric.source_quality.score.toFixed(2)} · clarity ${rubric.clarity.score.toFixed(2)}`);
+      const r = await judge(result);
+      rubric = r;
+      console.log(`   judge: overall ${r.overall.toFixed(2)} · factual ${r.factual_consistency.score.toFixed(2)} · citations ${r.citation_accuracy.score.toFixed(2)} · complete ${r.completeness.score.toFixed(2)} · sources ${r.source_quality.score.toFixed(2)} · clarity ${r.clarity.score.toFixed(2)}`);
     } catch (err) {
       console.log(`   judge failed: ${err instanceof Error ? err.message : err}`);
     }

@@ -122,10 +122,25 @@ export function DossierApp() {
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState<Depth>("standard");
   const [elapsed, setElapsed] = useState(0);
+  const [hasRecording, setHasRecording] = useState(false);
+  const [replaying, setReplaying] = useState(false);
   const origin = useOrigin();
   const abortRef = useRef<AbortController | null>(null);
   const startRef = useRef(0);
   const running = state.phase === "connecting" || state.phase === "running";
+
+  // A recorded run (public/demo/run.json) makes the demo usable without spending model quota.
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/demo/run.json", { method: "HEAD" })
+      .then((res) => {
+        if (!cancelled && res.ok) setHasRecording(true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!running) return;
@@ -180,6 +195,40 @@ export function DossierApp() {
     },
     [stop],
   );
+
+  /** Plays a recorded event log at up to 8x, capping long pauses, through the same reducer as a live run. */
+  const replay = async () => {
+    stop();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setReplaying(true);
+    startRef.current = Date.now();
+    setElapsed(0);
+    dispatch({ type: "connecting" });
+    try {
+      const res = await fetch("/demo/run.json", { signal: controller.signal });
+      if (!res.ok) throw new Error("No recording is available.");
+      const data = (await res.json()) as { events: { t: number; event: ResearchEvent }[] };
+      let last = 0;
+      for (const { t, event } of data.events) {
+        if (controller.signal.aborted) return;
+        const gap = Math.min(1_500, Math.max(0, (t - last) / 8));
+        last = t;
+        await new Promise((r) => setTimeout(r, gap));
+        if (controller.signal.aborted) return;
+        if (event.type === "run_started") {
+          setQuestion(event.question);
+          setDepth(event.depth);
+        }
+        dispatch({ type: "event", event });
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) dispatch({ type: "fail", message: err instanceof Error ? err.message : "Replay failed." });
+    } finally {
+      setReplaying(false);
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  };
 
   const nowMs = state.result ? state.result.durationMs : Math.max(elapsed, state.lastAt);
 
@@ -267,6 +316,11 @@ export function DossierApp() {
         </div>
         {!running && state.phase === "idle" && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+            {hasRecording && (
+              <button type="button" onClick={() => void replay()} className="rounded-sm border border-dashed border-line-strong bg-surface px-2 py-1 text-[12px] text-ink hover:border-accent">
+                Watch a recorded run (no model calls)
+              </button>
+            )}
             <span>Try:</span>
             {EXAMPLES.map((ex) => (
               <button
@@ -301,7 +355,10 @@ export function DossierApp() {
         <div className="mt-8 grid gap-8 lg:grid-cols-[340px_minmax(0,1fr)]">
           <aside>
             <div className="border-b border-line pb-4">
-              <div className="text-xs text-muted">{state.depth} research</div>
+              <div className="text-xs text-muted">
+                {state.depth} research
+                {replaying && <span className="ml-2 rounded-sm border border-line-strong px-1.5 py-0.5 text-[10px] uppercase tracking-wide">replay</span>}
+              </div>
               <div className="mt-1 font-serif text-[17px] leading-snug">{state.question}</div>
             </div>
             <div className="mt-4">
@@ -365,7 +422,7 @@ export function DossierApp() {
           <a href="https://swethareddyganta.com" className="text-ink underline-offset-4 hover:underline" target="_blank" rel="noreferrer">
             Swetha Reddy Ganta
           </a>{" "}
-          with the Claude API, Next.js and the Model Context Protocol.
+          with open models on Groq (Claude is one setting away), Next.js and the Model Context Protocol.
         </span>
         <span>Reports are not stored. Runs are rate limited.</span>
       </footer>

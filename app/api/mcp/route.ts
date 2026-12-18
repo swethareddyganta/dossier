@@ -2,7 +2,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import { z } from "zod";
 import { audit, newRunId } from "@/lib/audit";
-import { AUDITOR_MODEL, PLANNER_MODEL, RESEARCHER_MODEL, WRITER_MODEL } from "@/lib/dossier/models";
+import { AUDITOR_MODEL, PLANNER_MODEL, RESEARCHER_MODELS, WRITER_MODEL } from "@/lib/dossier/models";
 import { auditClaim, runResearch } from "@/lib/dossier/orchestrate";
 import { Depth } from "@/lib/dossier/schemas";
 import { acquireRunSlot } from "@/lib/security/rate-limit";
@@ -103,8 +103,8 @@ const handler = createMcpHandler(
         text(
           [
             `Planner (${PLANNER_MODEL}): decomposes the question into independent sub-questions with objectives, source guidance and boundaries.`,
-            `Researchers (${RESEARCHER_MODEL}): one per sub-question, in parallel, with web search and web fetch; every claim carries a verbatim quote and URL.`,
-            `Auditors (${AUDITOR_MODEL}): one per source, in parallel; re-fetch the page and grade each claim supported / partially supported / unsupported / contradicted / source unavailable.`,
+            `Researchers (${RESEARCHER_MODELS.join(", ")}): one per sub-question, in parallel, with web search and a page-fetch tool; every claim carries a verbatim quote and URL.`,
+            `Auditors (${AUDITOR_MODEL}): one per source, in parallel; the page is re-fetched and each claim graded supported / partially supported / unsupported / contradicted / source unavailable.`,
             `Writer (${WRITER_MODEL}): composes the report from verified claims only, with numbered citations; a references list and verification ledger are appended.`,
             `Depths: quick (2-3 sub-questions, 3 searches each), standard (3-4, 5 searches), deep (4-6, 7 searches).`,
           ].join("\n"),

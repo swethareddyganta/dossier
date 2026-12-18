@@ -45,7 +45,7 @@ export function publicErrorMessage(err: unknown, context: string): string {
   return "The research run hit an unexpected error. It has been logged.";
 }
 
-const SAFE_ERROR_NAMES = new Set(["GitHubError", "ConfigurationError", "InputError"]);
+const SAFE_ERROR_NAMES = new Set(["ConfigurationError", "InputError", "InputTooLargeError", "RateLimitedError", "FetchError"]);
 
 export class InputError extends Error {
   constructor(message: string) {

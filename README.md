@@ -1,6 +1,6 @@
 # Dossier
 
-Multi-agent research with verified citations. A planner splits a question into independent briefs; researchers work them in parallel with web search; auditors re-open every cited page and grade each claim; the writer composes the report from what survived. Available as a web app and as a remote [MCP](https://modelcontextprotocol.io) server.
+Multi-agent research with verified citations. A planner splits a question into independent briefs; researchers work them in parallel with web search; auditors re-open every cited page and grade each claim; the writer composes the report from what survived. Available as a web app and as a remote [MCP](https://modelcontextprotocol.io) server. Runs on open models via Groq or on Claude via the Anthropic API.
 
 [![CI](https://github.com/swethareddyganta/dossier/actions/workflows/ci.yml/badge.svg)](https://github.com/swethareddyganta/dossier/actions/workflows/ci.yml)
 
@@ -32,9 +32,11 @@ Research agents are good at finding things and bad at admitting what they did no
 
 **Planning as delegation.** Following the lesson from Anthropic's own multi-agent research system, each brief has four parts: an objective, search guidance (which sources to prefer, how to phrase queries), explicit boundaries (what another researcher owns), and the output contract. Vague briefs make parallel agents duplicate each other; specific ones make them complementary.
 
-**Server-side web tools.** Researchers use Anthropic's `web_search` and `web_fetch` tools, so there is no separate search API key, and the agents' searches and fetches are streamed to the UI as they happen. Depth (`quick`, `standard`, `deep`) sets how many briefs run and how many searches and fetches each may use.
+**Built-in search, own fetcher.** Researchers use the provider's built-in web search (Groq's `browser_search` on the gpt-oss models, Anthropic's `web_search`), so there is no separate search API key, plus a `fetch_page` tool backed by Dossier's own fetcher for reading a primary source in full. Searches and fetches are streamed to the UI as they happen. Depth (`quick`, `standard`, `deep`) sets how many briefs run and how many searches and fetches each may use.
 
-**Audit by source, in parallel.** Claims are grouped by normalised URL; one auditor per source fetches the page once and grades all the claims attributed to it. Auditors run five at a time. A source that cannot be fetched marks its claims unavailable rather than silently passing them.
+**Audit by source, in parallel.** Claims are grouped by normalised URL; the page is fetched once by Dossier's SSRF-safe fetcher (http(s) only, private and link-local addresses rejected after DNS resolution and on every redirect hop, bounded size and time, HTML reduced to readable text) and one auditor per source grades every claim attributed to it against that text. A source that cannot be fetched marks its claims unavailable rather than silently passing them.
+
+**Two model backends.** The orchestration runs on a small provider layer ([`lib/llm`](lib/llm)). On **Groq** (the deployed default) the planner and writer use `openai/gpt-oss-120b`, researchers alternate between `gpt-oss-120b` and `gpt-oss-20b` (the two models with built-in search; on the free tier each model has its own per-minute token bucket, so alternating doubles research throughput), and auditors use `qwen/qwen3.8-27b` with strict JSON-schema output. On **Anthropic** the same roles map to Claude Opus and Sonnet. The layer paces requests from the `x-ratelimit-*` headers, retries 429s, and fails fast with a plain message when a request cannot fit the account's limits.
 
 **Writer with a fixed contract.** The writer gets verified claims grouped by brief, each tagged with its source number, plus the rejected claims and the researchers' reported gaps. It writes an answer-first title, key takeaways, thematic sections, and a closing section on what the research did not settle. Citations are validated after the fact: any `[n]` that does not point to a source with a verified claim is removed.
 
@@ -82,7 +84,7 @@ Results are written to `evals/results/`; see [`evals/results/latest.json`](evals
 ```bash
 git clone https://github.com/swethareddyganta/dossier && cd dossier
 npm install
-cp .env.example .env.local        # add ANTHROPIC_API_KEY
+cp .env.example .env.local        # add GROQ_API_KEY (or ANTHROPIC_API_KEY)
 npm run dev                       # http://localhost:3000
 ```
 
@@ -95,15 +97,15 @@ npx @modelcontextprotocol/inspector@latest --cli http://localhost:3000/api/mcp \
 
 ## Deploy
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/swethareddyganta/dossier&env=ANTHROPIC_API_KEY)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/swethareddyganta/dossier&env=GROQ_API_KEY)
 
-`ANTHROPIC_API_KEY` is the only required variable. Set `MCP_AUTH_TOKEN` if the MCP endpoint should not be public. See [`.env.example`](.env.example) for model overrides and rate limits.
+`GROQ_API_KEY` (or `ANTHROPIC_API_KEY` with `LLM_PROVIDER=anthropic`) is the only required variable. Set `MCP_AUTH_TOKEN` if the MCP endpoint should not be public. See [`.env.example`](.env.example) for model overrides and rate limits.
 
 ## Cost and limits
 
-A standard run uses roughly 15–25 web searches and costs about $0.40–0.90, taking two to three minutes; quick runs are about a third of that. The UI reports searches, tokens, cost and duration for every run. Endpoints are rate limited per client (4 runs per 10 minutes, 3 concurrent per instance by default), and nothing is stored.
+On Groq a quick run costs a few cents. The constraint there is throughput rather than money: one built-in search injects roughly 7k tokens, and the free tier allows 8k tokens per minute and 100 requests per day per model, so quick depth (two or three briefs, up to three searches each) is the realistic setting and a run takes two to four minutes with the pacing; standard and deep depths within Vercel's five-minute limit need the Groq Developer plan or the Anthropic backend. The UI reports searches, tokens, cost and duration for every run. Endpoints are rate limited per client (4 runs per 10 minutes, 3 concurrent per instance by default), and nothing is stored.
 
-Hard limits: 500-character questions, at most 40 claims and 14 sources per run, and sources behind paywalls or bot protection are reported as unavailable rather than guessed at.
+Hard limits: 500-character questions; per-depth caps on sources and claims (4 sources and 12 claims at quick depth on Groq, up to 14 sources and 40 claims at deep); pages are read as text up to a few thousand characters, so PDFs, paywalls and bot-protected sites are reported as unavailable rather than guessed at.
 
 ## Security
 
@@ -120,10 +122,12 @@ components/                  investigation panel, report + ledger, brand
 lib/
   dossier/
     orchestrate.ts           runResearch: plan → research → audit → write, with time budget
-    agents.ts                streaming tool-runner agents with server-side web tools
+    agents.ts                agent wrappers over the provider layer, fetch_page tool
     prompts.ts               planner, researcher, auditor and writer briefs
     schemas.ts               zod schemas for plans, claims, audits
     markdown.ts              URL normalisation, citation validation, final assembly
+  llm/                       provider layer: types, Groq backend (pacing, retries), Anthropic backend, pricing
+  web/fetch-page.ts          SSRF-safe page fetcher and HTML-to-text
   security/                  rate limiting, client hashing, error sanitising
   sse.ts                     SSE helper with heartbeats and a client parser
 evals/                       questions and the harness
@@ -134,8 +138,9 @@ proxy.ts                     per-request CSP nonce
 
 - **Why quote-based claims?** A quote is checkable; a paraphrase is not. Requiring one costs some recall (researchers drop things they cannot quote) and buys an audit that can be automated.
 - **Why one auditor per source rather than per claim?** The page is fetched once and every claim against it is judged in one context, which is cheaper and more consistent than N independent fetches.
-- **Why Sonnet for researchers and auditors?** Both have narrow, well-specified jobs; the planner and writer, which need judgement across the whole question, run on Opus. All four are environment variables.
-- **What it does not do.** It does not browse behind logins, it cannot read PDFs that the fetch tool cannot extract, and it does not persist anything, so there is no memory across questions by design.
+- **Why fetch pages ourselves?** Groq's compound systems with a visit-page tool were decommissioned in September 2026, and a fetcher we control is the same on both providers and testable. It costs an SSRF surface, which is why the fetcher resolves DNS first, rejects private ranges on every hop, and bounds size and time.
+- **Why different models for different roles?** Narrow, well-specified jobs (research, audit) tolerate smaller models; planning and writing, which need judgement across the whole question, get the strongest one. On Groq's free tier the split also spreads the work across per-model rate-limit buckets. All roles are environment variables.
+- **What it does not do.** It does not browse behind logins, it cannot read PDFs, and it does not persist anything, so there is no memory across questions by design.
 
 ## License
 

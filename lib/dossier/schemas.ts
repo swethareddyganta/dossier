@@ -53,7 +53,6 @@ export const Verdict = z.enum(["supported", "partially_supported", "unsupported"
 export type Verdict = z.infer<typeof Verdict>;
 
 export const AuditReport = z.object({
-  source_status: z.enum(["fetched", "unavailable"]).describe("Whether the source could be read."),
   verdicts: z.array(
     z.object({
       claim_id: z.string(),

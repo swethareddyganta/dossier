@@ -1,0 +1,46 @@
+{
+  "ranAt": "2026-12-18T13:57:11.119Z",
+  "depth": "quick",
+  "judge": "openai/gpt-oss-120b",
+  "rows": [
+    {
+      "id": "vercel-limits",
+      "stats": {
+        "supported": 0,
+        "partially_supported": 0,
+        "unsupported": 0,
+        "contradicted": 0,
+        "source_unavailable": 6,
+        "total": 6
+      },
+      "sources": 1,
+      "searches": 1,
+      "costUsd": 0.03189167,
+      "durationMs": 79264,
+      "degraded": true,
+      "rubric": {
+        "factual_consistency": {
+          "score": 1,
+          "note": "No unsupported statements were made."
+        },
+        "citation_accuracy": {
+          "score": 1,
+          "note": "No citations were needed and none were incorrect."
+        },
+        "completeness": {
+          "score": 0,
+          "note": "Did not provide any of the required duration limits."
+        },
+        "source_quality": {
+          "score": 1,
+          "note": "Cited official Vercel documentation."
+        },
+        "clarity": {
+          "score": 1,
+          "note": "Explanation is concise and unambiguous."
+        },
+        "overall": 0.6
+      }
+    }
+  ]
+}
