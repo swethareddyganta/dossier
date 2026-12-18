@@ -79,6 +79,10 @@ npm run eval -- --only vercel-limits --depth quick
 
 Results are written to `evals/results/`; see [`evals/results/latest.json`](evals/results/latest.json) for the most recent run.
 
+## Recorded run
+
+`npm run record -- "<question>" quick` runs the pipeline for real and writes every event to `public/demo/run.json` (and the report to `public/demo/report.md`). When that file is present, the web app offers "Watch a recorded run": the investigation panel, the audit chips and the streamed report replay at up to 8x without any model calls. The public demo ships with one, which is what you see if the free-tier quota for the day is already spent.
+
 ## Run it locally
 
 ```bash

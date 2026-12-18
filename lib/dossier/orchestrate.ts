@@ -216,8 +216,11 @@ export async function runResearch(questionRaw: string, options: ResearchOptions 
         signal: withTimeout(remaining - 5_000),
         onText: (text) => emit({ type: "writer_delta", text }),
       });
-      report = result.text;
       writerUsage = result.usage;
+      if (result.text.replace(/\s+/g, " ").length < 200) {
+        throw new Error("Writer returned an empty or truncated report");
+      }
+      report = result.text;
     } catch (err) {
       if (signal.aborted) throw err;
       const fatal = asFatalError(err);
