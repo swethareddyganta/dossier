@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+/*
+  Dossier is a reading room: near-white paper, serif for anything you read,
+  a sans for the controls, and one colour that means "verified". The verdict
+  palette is the only place colour carries meaning.
+*/
+:root {
+  --paper: #fbfbf9;
+  --surface: #ffffff;
+  --surface-2: #f3f4f1;
+  --ink: #1b1d21;
+  --muted: #636b76;
+  --line: #e4e6ea;
+  --line-strong: #c2c7cf;
+  --accent: #0f6b5c;
+  --accent-fill: #0f6b5c;
+  --accent-ink: #ffffff;
+  --track: #e8eae6;
+
+  --v-supported: #0f6b5c;
+  --v-partial: #a66a00;
+  --v-unsupported: #8a3a3a;
+  --v-contradicted: #b42318;
+  --v-unavailable: #7a828c;
+  --pulse: 15 107 92;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #111315;
+    --surface: #191c20;
+    --surface-2: #1f2328;
+    --ink: #e7e9ec;
+    --muted: #9aa3ae;
+    --line: #2a2f36;
+    --line-strong: #3c434c;
+    --accent: #5fcdb2;
+    --accent-fill: #1d8a74;
+    --accent-ink: #ffffff;
+    --track: #262b31;
+
+    --v-supported: #5fcdb2;
+    --v-partial: #e0a94a;
+    --v-unsupported: #e08b8b;
+    --v-contradicted: #ff7b6b;
+    --v-unavailable: #9aa3ae;
+    --pulse: 95 205 178;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-ink: var(--accent-ink);
+  --color-track: var(--track);
+  --color-v-supported: var(--v-supported);
+  --color-v-partial: var(--v-partial);
+  --color-v-unsupported: var(--v-unsupported);
+  --color-v-contradicted: var(--v-contradicted);
+  --color-v-unavailable: var(--v-unavailable);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100%;
+}
+
+::selection {
+  background: rgb(var(--pulse) / 0.22);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes dossier-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(var(--pulse) / 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgb(var(--pulse) / 0);
+  }
+}
+.dot-live {
+  animation: dossier-pulse 1.5s ease-out infinite;
+}
+
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.settle {
+  animation: settle 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* A blinking caret while the writer streams. */
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+.caret::after {
+  content: "▍";
+  color: var(--accent);
+  animation: caret 1s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot-live,
+  .settle,
+  .caret::after {
+    animation: none;
+  }
+}
+
+/* The report is set in the serif at a comfortable measure. */
+.report {
+  font-family: var(--font-serif);
+  font-size: 1.075rem;
+  line-height: 1.6;
+  max-width: 68ch;
+}
+.report h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 0 0 1rem;
+}
+.report h1 + p {
+  font-size: 1.2rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.report h2 {
+  font-size: 1.3rem;
+  font-weight: 500;
+  margin: 2rem 0 0.6rem;
+  letter-spacing: -0.005em;
+}
+.report h3 {
+  font-size: 1.1rem;
+  font-weight: 500;
+  margin: 1.4rem 0 0.4rem;
+}
+.report p {
+  margin: 0 0 0.9rem;
+}
+.report ul,
+.report ol {
+  padding-left: 1.3rem;
+  margin: 0 0 0.9rem;
+}
+.report ul {
+  list-style: disc;
+}
+.report ol {
+  list-style: decimal;
+}
+.report li {
+  margin: 0.3rem 0;
+}
+.report strong {
+  font-weight: 600;
+}
+.report a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.report sup.cite a {
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  text-decoration: none;
+  padding: 0 0.15rem;
+  border-radius: 3px;
+  color: var(--accent);
+}
+.report sup.cite a:hover {
+  background: var(--surface-2);
+}
+.report code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--surface-2);
+  border-radius: 3px;
+  padding: 0.05em 0.3em;
+}
+.report table {
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  margin: 0.5rem 0 1rem;
+}
+.report th,
+.report td {
+  border: 1px solid var(--line);
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.report blockquote {
+  border-left: 3px solid var(--line-strong);
+  margin: 0 0 0.9rem;
+  padding-left: 1rem;
+  color: var(--muted);
+}

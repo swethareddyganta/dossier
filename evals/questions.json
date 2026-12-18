@@ -1,0 +1,27 @@
+[
+  {
+    "id": "vercel-limits",
+    "shape": "current state, documented facts",
+    "question": "What are the current Vercel function maximum duration limits for Hobby, Pro and Enterprise plans, and which of them are still in beta?"
+  },
+  {
+    "id": "mcp-transport",
+    "shape": "technical specification",
+    "question": "What transport does the current Model Context Protocol specification recommend for remote servers, and what happened to the earlier HTTP+SSE transport?"
+  },
+  {
+    "id": "multi-agent-evidence",
+    "shape": "evidence review",
+    "question": "What published evidence is there that multi-agent LLM systems outperform single agents on research tasks, and what are the measured costs?"
+  },
+  {
+    "id": "eu-ai-act-gpai",
+    "shape": "regulation, dates",
+    "question": "What obligations does the EU AI Act place on providers of general-purpose AI models, and from what dates do they apply?"
+  },
+  {
+    "id": "node-lts",
+    "shape": "simple fact with date",
+    "question": "Which Node.js release line is currently in Active LTS, and when does it move to Maintenance?"
+  }
+]
